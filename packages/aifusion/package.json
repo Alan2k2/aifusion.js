@@ -1,0 +1,23 @@
+{
+  "name": "aifusion",
+  "version": "0.1.0",
+  "description": "Express-style unified entry point for aifusion.js — secure full-stack JS & AI framework",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/adapter-chromadb": "0.1.0",
+    "@aifusion/ai": "0.1.0",
+    "@aifusion/auth": "0.1.0",
+    "@aifusion/data": "0.1.0",
+    "@aifusion/http": "0.1.0",
+    "@aifusion/jobs": "0.1.0",
+    "@aifusion/kernel": "0.1.0",
+    "@aifusion/observability": "0.1.0",
+    "@aifusion/realtime": "0.1.0",
+    "zod": "^3.24.2"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@aifusion/observability",
+  "version": "0.1.0",
+  "description": "Structured logging with secret redaction, tracing, metrics, and audit events for aifusion.js",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "license": "MIT"
+}

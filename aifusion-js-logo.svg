@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg
+  PUBLIC '-//W3C//DTD SVG 1.0//EN'
+  'http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd'>
+<svg width="312.0" height="52" preserveAspectRatio="xMinYMin meet" viewBox="0 0 312 52" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>...</title>
+	<desc>...</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="312.0" height="52"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-52)" style="clip-path: url(#clip)">
+		<g transform="">
+			<circle cx="57.2" cy="26.0" r="17.68" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(9%,78%,84%); fill-rule: evenodd;"/>
+			<circle cx="104.0" cy="26.0" r="17.68" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(47%,34%,90%); fill-rule: evenodd;"/>
+			<circle cx="80.60000000000001" cy="26.0" r="10.4" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(4%,7%,12%); fill-rule: evenodd;"/>
+			<path d="M 28.6,26 L 132.6,26 Z" style="stroke: rgb(100%,100%,100%); stroke-linecap: butt; stroke-width: 2;"/>
+			<path d="M 80.6,8.32 L 80.6,43.68 Z" style="stroke: rgb(100%,100%,100%); stroke-linecap: butt; stroke-width: 2;"/>
+			<text x="143.0" y="13.0" style="font-family: BodyBold; font-size: 21.84px;fill: rgb(4%,7%,12%); stroke:none;" transform="translate(0,26) scale(1,-1)">aifusion</text>
+			<text x="240.24" y="14.040000000000001" style="font-family: BodyBold; font-size: 14.560000000000002px;fill: rgb(18%,50%,92%); stroke:none;" transform="translate(0,28) scale(1,-1)">.js</text>
+		</g>
+	</g>
+</svg>

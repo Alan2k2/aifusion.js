@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/ui",
+  "version": "0.1.0",
+  "description": "Frontend dev server with live reload, CSP nonces, asset hashing, and manifest builder for aifusion.js",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/http": "0.1.0"
+  },
+  "license": "MIT"
+}

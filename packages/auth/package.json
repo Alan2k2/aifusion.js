@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/auth",
+  "version": "0.1.0",
+  "description": "RBAC/ABAC policy engine, tenant scoping, rotating signed sessions, and MFA hooks for aifusion.js",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "MIT"
+}

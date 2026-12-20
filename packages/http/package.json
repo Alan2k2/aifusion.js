@@ -1,0 +1,16 @@
+{
+  "name": "@aifusion/http",
+  "version": "0.1.0",
+  "description": "Secure router, middleware pipeline, validation, rate limiting, CSP, CSRF, health checks, and streaming",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0",
+    "@aifusion/observability": "0.1.0",
+    "zod": "^3.24.2"
+  },
+  "license": "MIT"
+}

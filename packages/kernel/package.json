@@ -1,0 +1,16 @@
+{
+  "name": "@aifusion/kernel",
+  "version": "0.1.0",
+  "description": "Core runtime kernel: lifecycle, DI container, config validation, errors, context, and service primitives",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/observability": "0.1.0",
+    "dotenv": "^16.4.7",
+    "zod": "^3.24.2"
+  },
+  "license": "MIT"
+}

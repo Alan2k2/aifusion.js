@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/jobs",
+  "version": "0.1.0",
+  "description": "In-process job queues with bounded concurrency, retries, dead-letter tracking, schedules, and outbox pattern",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/adapter-chromadb",
+  "version": "0.1.0",
+  "description": "ChromaDB vector retrieval adapter with tenant namespaces, metadata filters, top-k limits, and citations",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "MIT"
+}

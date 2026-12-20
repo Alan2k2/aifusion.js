@@ -1,0 +1,23 @@
+{
+  "name": "@aifusion/adapter-postgres",
+  "version": "0.1.0",
+  "description": "PostgreSQL capability adapter with parameterized queries, RLS tenant helpers, and safe raw SQL escape hatch",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/data": "0.1.0",
+    "@aifusion/kernel": "0.1.0"
+  },
+  "peerDependencies": {
+    "pg": ">=8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    }
+  },
+  "license": "MIT"
+}

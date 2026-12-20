@@ -1,0 +1,11 @@
+{
+  "name": "@aifusion/realtime",
+  "version": "0.1.0",
+  "description": "Real-time SSE pub/sub channels and presence tracking for aifusion.js",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "license": "MIT"
+}

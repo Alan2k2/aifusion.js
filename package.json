@@ -1,0 +1,37 @@
+{
+  "name": "aifusion.js",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A secure, lightweight full-stack JavaScript framework for modern applications and AI products.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "adapters/*",
+    "cli",
+    "create-aifusion-app",
+    "examples/*"
+  ],
+  "scripts": {
+    "test": "node --test \"packages/*/test/**/*.test.js\" \"adapters/*/test/**/*.test.js\" \"examples/*/test/**/*.test.js\"",
+    "check": "node ./cli/bin/aifusion.js check",
+    "audit:framework": "node ./cli/bin/aifusion.js audit",
+    "dev:example": "node ./examples/starter-api/src/server.js"
+  },
+  "keywords": [
+    "aifusion",
+    "framework",
+    "javascript",
+    "nodejs",
+    "ai",
+    "security",
+    "full-stack"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "zod": "^3.24.2"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "create-aifusion-app",
+  "version": "0.1.0",
+  "description": "Scaffold a new secure aifusion.js application",
+  "type": "module",
+  "bin": {
+    "create-aifusion-app": "./bin/create-aifusion-app.js"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "license": "MIT"
+}

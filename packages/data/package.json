@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/data",
+  "version": "0.1.0",
+  "description": "Capability-based repository layer, batched eager loading (N+1 prevention), query budgets, and transactions",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "MIT"
+}

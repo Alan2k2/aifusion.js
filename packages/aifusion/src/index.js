@@ -1,0 +1,577 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { NotFoundError, createKernel, service } from '@aifusion/kernel';
+import { createRouter, createServer } from '@aifusion/http';
+import { authPlugin, createPolicyEngine, createSessionManager } from '@aifusion/auth';
+import { createInMemoryAdapter, dataPlugin } from '@aifusion/data';
+import {
+  aiPlugin,
+  createAIGateway,
+  createMockProvider,
+  createOpenAICompatibleProvider,
+  defineTool
+} from '@aifusion/ai';
+import { createChromaAdapter } from '@aifusion/adapter-chromadb';
+import { createJobQueue, jobsPlugin } from '@aifusion/jobs';
+import { createChannelHub, realtimePlugin } from '@aifusion/realtime';
+import { z } from 'zod';
+
+const STATIC_MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8'
+};
+
+function parseCookies(cookieHeader = '') {
+  const out = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function extractBearer(authHeader = '') {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  return authHeader.slice(7).trim() || null;
+}
+
+function joinPath(prefix, subPath) {
+  const p = prefix.replace(/\/+$/, '');
+  const s = subPath.startsWith('/') ? subPath : `/${subPath}`;
+  return s === '/' ? p || '/' : `${p}${s}`;
+}
+
+/**
+ * Enhances Node's ServerResponse with Express-style chainable helpers.
+ */
+function enhanceResponse(rawRes, streamSSE, onCapture = null) {
+  let statusCode = 200;
+
+  const res = {
+    raw: rawRes,
+
+    status(code) {
+      statusCode = code;
+      rawRes.statusCode = code;
+      return res;
+    },
+
+    set(name, value) {
+      rawRes.setHeader(name, value);
+      return res;
+    },
+
+    header(name, value) {
+      return res.set(name, value);
+    },
+
+    cookie(cookieHeaderValue) {
+      const prev = rawRes.getHeader('Set-Cookie');
+      if (!prev) {
+        rawRes.setHeader('Set-Cookie', cookieHeaderValue);
+      } else if (Array.isArray(prev)) {
+        rawRes.setHeader('Set-Cookie', [...prev, cookieHeaderValue]);
+      } else {
+        rawRes.setHeader('Set-Cookie', [prev, cookieHeaderValue]);
+      }
+      return res;
+    },
+
+    clearCookie(name) {
+      return res.cookie(`${name}=; Path=/; HttpOnly; Max-Age=0`);
+    },
+
+    json(data) {
+      if (rawRes.writableEnded) return res;
+      onCapture?.({ status: statusCode, contentType: 'application/json; charset=utf-8', body: data });
+      rawRes.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+      rawRes.end(JSON.stringify(data));
+      return res;
+    },
+
+    created(data) {
+      return res.status(201).json(data);
+    },
+
+    noContent() {
+      if (rawRes.writableEnded) return res;
+      rawRes.writeHead(204);
+      rawRes.end();
+      return res;
+    },
+
+    html(markup) {
+      if (rawRes.writableEnded) return res;
+      rawRes.writeHead(statusCode, { 'Content-Type': 'text/html; charset=utf-8' });
+      rawRes.end(String(markup));
+      return res;
+    },
+
+    redirect(location, code = 302) {
+      if (rawRes.writableEnded) return res;
+      rawRes.writeHead(code, { Location: location });
+      rawRes.end();
+      return res;
+    },
+
+    file(filePath) {
+      if (rawRes.writableEnded) return res;
+      const abs = path.resolve(filePath);
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        throw new NotFoundError(`File not found: ${path.basename(abs)}`);
+      }
+      const ext = path.extname(abs).toLowerCase();
+      rawRes.writeHead(statusCode, { 'Content-Type': STATIC_MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(abs).pipe(rawRes);
+      return res;
+    },
+
+    send(body) {
+      if (rawRes.writableEnded) return res;
+      if (body && typeof body === 'object' && !Buffer.isBuffer(body)) {
+        return res.json(body);
+      }
+      const str = Buffer.isBuffer(body) ? body : String(body ?? '');
+      const isHtml = typeof str === 'string' && str.trimStart().startsWith('<');
+      const contentType =
+        rawRes.getHeader('Content-Type') || (isHtml ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8');
+      onCapture?.({ status: statusCode, contentType, body: str });
+      rawRes.writeHead(statusCode, { 'Content-Type': contentType });
+      rawRes.end(str);
+      return res;
+    },
+
+    sse(generator) {
+      return streamSSE(generator);
+    }
+  };
+
+  return res;
+}
+
+/**
+ * Creates an Express-style aifusion.js application with built-in security defaults,
+ * structured observability, and one-line opt-in Auth, Data, AI, Jobs, Realtime,
+ * Caching, Idempotency, CORS, Static serving, and Route Groups.
+ */
+export function aifusion(options = {}) {
+  const kernel = createKernel({
+    name: options.name || 'aifusion-app',
+    env: options.env,
+    configSchema: options.configSchema
+  });
+
+  const router = createRouter();
+  const responseCache = new Map(); // cacheKey -> { expiresAt, tag, status, contentType, body }
+  const idempotencyStore = new Map(); // key -> { expiresAt, status, contentType, body }
+  let serverInstance = null;
+
+  function buildExpressReq(ctx, reqData) {
+    const cookies = parseCookies(reqData.headers.cookie);
+    const bearer = extractBearer(reqData.headers.authorization);
+    const ip =
+      reqData.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
+      reqData.req.socket?.remoteAddress ||
+      'unknown';
+
+    return {
+      raw: reqData.req,
+      method: reqData.req.method,
+      url: reqData.req.url,
+      headers: reqData.headers,
+      header: (name) => reqData.headers[String(name).toLowerCase()],
+      cookies,
+      bearer,
+      ip,
+      params: reqData.params,
+      query: reqData.query,
+      body: reqData.body,
+      // aifusion.js primitives directly on req
+      ctx,
+      traceId: ctx.traceId,
+      nonce: ctx.nonce,
+      user: ctx.user,
+      tenant: ctx.tenant,
+      logger: ctx.logger,
+      audit: ctx.audit,
+      auth: ctx.auth,
+      db: ctx.db,
+      tx: ctx.tx,
+      ai: ctx.ai,
+      jobs: ctx.jobs,
+      realtime: ctx.realtime
+    };
+  }
+
+  function registerRoute(method, routePath, args) {
+    let routeOptions = {};
+    let handlers = args;
+
+    if (args.length > 0 && typeof args[0] === 'object' && args[0] !== null) {
+      routeOptions = args[0];
+      handlers = args.slice(1);
+    }
+
+    if (handlers.length === 0 || handlers.some((h) => typeof h !== 'function')) {
+      throw new TypeError(`app.${method.toLowerCase()}("${routePath}", ...) requires at least one handler function.`);
+    }
+
+    router.add(method, routePath, routeOptions, async (ctx, reqData) => {
+      let captured = null;
+      const req = buildExpressReq(ctx, reqData);
+      const res = enhanceResponse(reqData.res, reqData.streamSSE, (snap) => {
+        captured = snap;
+      });
+      req._getCapturedResponse = () => captured;
+
+      let index = -1;
+      async function next(i) {
+        if (i <= index) throw new Error('next() called multiple times');
+        index = i;
+        if (i >= handlers.length) return undefined;
+        const fn = handlers[i];
+        return fn(req, res, () => next(i + 1));
+      }
+
+      const returned = await next(0);
+      if (!reqData.res.writableEnded && returned !== undefined) {
+        return returned;
+      }
+      return undefined;
+    });
+
+    return app;
+  }
+
+  const app = {
+    kernel,
+    router,
+
+    use(middleware) {
+      if (typeof middleware === 'function') {
+        router.use(async (ctx, reqData, next) => {
+          const req = buildExpressReq(ctx, reqData);
+          const res = enhanceResponse(reqData.res, reqData.streamSSE);
+          return middleware(req, res, next);
+        });
+      } else {
+        kernel.use(middleware);
+      }
+      return app;
+    },
+
+    get(p, ...args) {
+      return registerRoute('GET', p, args);
+    },
+    post(p, ...args) {
+      return registerRoute('POST', p, args);
+    },
+    put(p, ...args) {
+      return registerRoute('PUT', p, args);
+    },
+    patch(p, ...args) {
+      return registerRoute('PATCH', p, args);
+    },
+    delete(p, ...args) {
+      return registerRoute('DELETE', p, args);
+    },
+
+    /**
+     * Group routes under a shared URL prefix (and optional shared middlewares).
+     * Example:
+     *   app.group('/api/v1', (r) => { r.get('/users', handler); });
+     */
+    group(prefix, ...rest) {
+      const configure = rest.pop();
+      const groupMiddlewares = rest;
+      if (typeof configure !== 'function') {
+        throw new TypeError('app.group(prefix, [...middlewares], configureFn) requires a callback.');
+      }
+
+      const wrap = (method) => (subPath, ...args) => {
+        let routeOpts = null;
+        let handlers = args;
+        if (args.length > 0 && typeof args[0] === 'object' && args[0] !== null) {
+          routeOpts = args[0];
+          handlers = args.slice(1);
+        }
+        const fullArgs = routeOpts
+          ? [routeOpts, ...groupMiddlewares, ...handlers]
+          : [...groupMiddlewares, ...handlers];
+        return registerRoute(method, joinPath(prefix, subPath), fullArgs);
+      };
+
+      configure({
+        get: wrap('GET'),
+        post: wrap('POST'),
+        put: wrap('PUT'),
+        patch: wrap('PATCH'),
+        delete: wrap('DELETE')
+      });
+      return app;
+    },
+
+    /**
+     * One-line route middleware requiring an authenticated session.
+     */
+    authRequired() {
+      return async (req, _res, next) => {
+        req.auth?.requireAuthenticated();
+        return next();
+      };
+    },
+
+    /**
+     * One-line route middleware requiring a specific RBAC/ABAC permission.
+     */
+    guard(permission) {
+      return async (req, _res, next) => {
+        if (req.auth) {
+          await req.auth.require(permission);
+        }
+        return next();
+      };
+    },
+
+    /**
+     * Response caching middleware with explicit invalidation tags.
+     */
+    cache({ ttlMs = 30_000, tag = 'default' } = {}) {
+      return async (req, res, next) => {
+        if (req.method !== 'GET') return next();
+        const key = `${req.tenant || '*'}:${req.url}`;
+        const hit = responseCache.get(key);
+        if (hit && Date.now() < hit.expiresAt) {
+          res.set('X-Cache', 'HIT');
+          if (hit.contentType.includes('application/json')) {
+            return res.status(hit.status).json(hit.body);
+          }
+          return res.status(hit.status).send(hit.body);
+        }
+        res.set('X-Cache', 'MISS');
+        const out = await next();
+        const snap = req._getCapturedResponse?.();
+        if (snap && snap.status >= 200 && snap.status < 300) {
+          responseCache.set(key, { ...snap, tag, expiresAt: Date.now() + ttlMs });
+        }
+        return out;
+      };
+    },
+
+    invalidateCache(tag = null) {
+      if (!tag) {
+        responseCache.clear();
+        return;
+      }
+      for (const [key, entry] of responseCache.entries()) {
+        if (entry.tag === tag) responseCache.delete(key);
+      }
+    },
+
+    /**
+     * Idempotency-Key middleware for safe retries on POST/PUT/PATCH endpoints.
+     */
+    idempotent({ ttlMs = 300_000 } = {}) {
+      return async (req, res, next) => {
+        const key = req.header('idempotency-key');
+        if (!key) return next();
+        const scopedKey = `${req.tenant || '*'}:${req.method}:${req.url}:${key}`;
+        const existing = idempotencyStore.get(scopedKey);
+        if (existing && Date.now() < existing.expiresAt) {
+          res.set('X-Idempotent-Replay', 'true');
+          return res.status(existing.status).json(existing.body);
+        }
+        const out = await next();
+        const snap = req._getCapturedResponse?.();
+        if (snap && snap.status >= 200 && snap.status < 300) {
+          idempotencyStore.set(scopedKey, { ...snap, expiresAt: Date.now() + ttlMs });
+        }
+        return out;
+      };
+    },
+
+    /**
+     * Built-in CORS middleware with explicit origin allowlist.
+     */
+    enableCors({
+      origins = ['*'],
+      methods = 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+      headers = 'Content-Type,Authorization,Idempotency-Key,X-Tenant-Id',
+      credentials = false
+    } = {}) {
+      const allowAll = origins.includes('*');
+      const allowedSet = new Set(origins);
+
+      app.use((req, res, next) => {
+        const origin = req.header('origin');
+        if (origin && (allowAll || allowedSet.has(origin))) {
+          res.set('Access-Control-Allow-Origin', allowAll && !credentials ? '*' : origin);
+          res.set('Access-Control-Allow-Methods', methods);
+          res.set('Access-Control-Allow-Headers', headers);
+          if (credentials) res.set('Access-Control-Allow-Credentials', 'true');
+        }
+        return next();
+      });
+      return app;
+    },
+
+    /**
+     * Safe static file serving with path-traversal protection.
+     */
+    static(dir, { prefix = '/static' } = {}) {
+      const absRoot = path.resolve(dir);
+      const cleanPrefix = prefix.replace(/\/+$/, '');
+      app.get(`${cleanPrefix}/:file`, (req, res) => {
+        const target = path.resolve(absRoot, req.params.file);
+        if (!target.startsWith(absRoot)) {
+          throw new NotFoundError('File not found.');
+        }
+        res.file(target);
+      });
+      return app;
+    },
+
+    enableAuth({ roles = { admin: ['*'], user: ['read'] }, abacRules = {}, secret, ttlSeconds } = {}) {
+      const policy = createPolicyEngine({ roles, abacRules });
+      const sessions = createSessionManager({ secret, ttlSeconds });
+      kernel.use(authPlugin({ policy, sessions }));
+      app.sessions = sessions;
+      app.policy = policy;
+      return app;
+    },
+
+    enableData({ adapter = createInMemoryAdapter(), schemas = {}, enforceBudget = false } = {}) {
+      kernel.use(dataPlugin({ adapter, schemas, enforceBudget }));
+      return app;
+    },
+
+    enableAI({
+      provider = createMockProvider(),
+      allowedModels = ['aifusion-mock-1', 'gpt-4o-mini', 'gemini-2.5-flash'],
+      defaultBudget,
+      vectorAdapter = createChromaAdapter(),
+      tools = []
+    } = {}) {
+      const gateway = createAIGateway({ provider, allowedModels, defaultBudget });
+      kernel.use(aiPlugin({ gateway, vectorAdapter, tools }));
+      return app;
+    },
+
+    enableJobs(jobOptions = {}) {
+      kernel.use(jobsPlugin(jobOptions));
+      app.jobs = kernel.container.resolve('jobs.queue');
+      return app;
+    },
+
+    job(name, handler, jobOpts) {
+      if (!app.jobs) app.enableJobs();
+      app.jobs.define(name, handler, jobOpts);
+      return app;
+    },
+
+    schedule(name, intervalMs, fn) {
+      if (!app.jobs) app.enableJobs();
+      return app.jobs.schedule(name, intervalMs, fn);
+    },
+
+    enableRealtime() {
+      kernel.use(realtimePlugin());
+      app.realtime = kernel.container.resolve('realtime.hub');
+      return app;
+    },
+
+    /**
+     * Mounts an SSE real-time pub/sub channel endpoint in one line.
+     */
+    channel(routePath, channelNameOrFn = 'default') {
+      if (!app.realtime) app.enableRealtime();
+      app.get(routePath, (req, res) => {
+        const name = typeof channelNameOrFn === 'function' ? channelNameOrFn(req) : channelNameOrFn;
+        app.realtime.subscribe(name, req.raw, res.raw, req.user || { id: req.traceId });
+      });
+      return app;
+    },
+
+    enableMetrics(metricsPath = '/metrics') {
+      app.get(metricsPath, (_req, res) => {
+        res.json({
+          metrics: kernel.metrics.snapshot(),
+          jobs: app.jobs ? app.jobs.stats() : null,
+          realtimeChannels: app.realtime ? app.realtime.channelCount() : 0
+        });
+      });
+      return app;
+    },
+
+    printRoutes() {
+      const list = router.routes().map((r) => ({
+        method: r.method,
+        path: r.path,
+        validated: Boolean(r.schema),
+        rateLimit: r.rateLimit ? `${r.rateLimit.max}/${r.rateLimit.windowMs}ms` : 'default'
+      }));
+      return list;
+    },
+
+    async listen(port = kernel.config.PORT, hostOrCallback, maybeCallback) {
+      let host = kernel.config.HOST;
+      let callback = null;
+
+      if (typeof hostOrCallback === 'function') {
+        callback = hostOrCallback;
+      } else if (typeof hostOrCallback === 'string') {
+        host = hostOrCallback;
+        if (typeof maybeCallback === 'function') callback = maybeCallback;
+      }
+
+      serverInstance = createServer(kernel, router, {
+        maxBodyBytes: options.maxBodyBytes,
+        timeoutMs: options.timeoutMs,
+        rateLimit: options.rateLimit,
+        allowedOrigins: options.allowedOrigins,
+        resolveUser: options.resolveUser,
+        trustProxy: options.trustProxy
+      });
+
+      const info = await serverInstance.listen(port, host);
+      if (callback) callback(info);
+      return info;
+    },
+
+    async close() {
+      if (serverInstance) {
+        await serverInstance.close();
+        serverInstance = null;
+      }
+    }
+  };
+
+  return app;
+}
+
+export default aifusion;
+export {
+  z,
+  service,
+  defineTool,
+  createInMemoryAdapter,
+  createChromaAdapter,
+  createMockProvider,
+  createOpenAICompatibleProvider,
+  createJobQueue,
+  createChannelHub
+};
