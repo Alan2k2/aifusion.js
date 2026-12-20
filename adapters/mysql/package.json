@@ -1,0 +1,22 @@
+{
+  "name": "@aifusion/adapter-mysql",
+  "version": "0.1.0",
+  "description": "MySQL capability adapter with parameterized queries, transactions, safe pagination, and audited raw SQL escape hatch",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "peerDependencies": {
+    "mysql2": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "mysql2": {
+      "optional": true
+    }
+  },
+  "license": "MIT"
+}

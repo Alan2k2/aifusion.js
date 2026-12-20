@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { NotFoundError, createKernel, service } from '@aifusion/kernel';
-import { createRouter, createServer } from '@aifusion/http';
+import { NotFoundError, createCircuitBreaker, createKernel, service } from '@aifusion/kernel';
+import { createRouter, createSafeFetch, createServer } from '@aifusion/http';
 import { authPlugin, createPolicyEngine, createSessionManager } from '@aifusion/auth';
-import { createInMemoryAdapter, dataPlugin } from '@aifusion/data';
+import { createInMemoryAdapter, createMigrationRunner, dataPlugin } from '@aifusion/data';
+import { buildOpenApiSpec, renderDocsHtml } from './openapi.js';
 import {
   aiPlugin,
   createAIGateway,
@@ -517,6 +518,19 @@ export function aifusion(options = {}) {
       return app;
     },
 
+    /**
+     * Auto-generates OpenAPI 3.1 JSON (`/openapi.json`) and a CSP-safe interactive explorer UI (`/docs`).
+     */
+    enableDocs({ docsPath = '/docs', specPath = '/openapi.json', title = kernel.name, version = '0.1.0' } = {}) {
+      app.get(specPath, (_req, res) => {
+        res.json(buildOpenApiSpec({ title, version, routes: router.routes() }));
+      });
+      app.get(docsPath, (req, res) => {
+        res.html(renderDocsHtml({ title, specUrl: specPath, nonce: req.nonce }));
+      });
+      return app;
+    },
+
     printRoutes() {
       const list = router.routes().map((r) => ({
         method: r.method,
@@ -568,6 +582,9 @@ export {
   z,
   service,
   defineTool,
+  createCircuitBreaker,
+  createSafeFetch,
+  createMigrationRunner,
   createInMemoryAdapter,
   createChromaAdapter,
   createMockProvider,

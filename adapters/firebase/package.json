@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/adapter-firebase",
+  "version": "0.1.0",
+  "description": "Firebase / Firestore capability adapter with emulator detection, tenant rules enforcement, and typed query constraints",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "MIT"
+}

@@ -19,3 +19,4 @@ export { createContainer } from './container.js';
 export { createContext } from './context.js';
 export { service } from './service.js';
 export { createKernel } from './kernel.js';
+export { createCircuitBreaker } from './circuit-breaker.js';

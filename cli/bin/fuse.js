@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildFrontend, startDevServer } from '@aifusion/ui';
 import { runSecurityCheck } from '../src/index.js';
+import { generateSBOM } from '../src/sbom.js';
 import { scaffoldApp } from '../../create-aifusion-app/src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,6 +32,7 @@ Usage:
   fuse create <dir>          Scaffold a full aifusion.js project
   fuse check [dir]           Run security static checks and lockfile verification
   fuse audit [dir]           Run security check + npm dependency audit
+  fuse sbom [--out sbom.json] Generate CycloneDX 1.5 Software Bill of Materials
   fuse test                  Run tests
   fuse --version             Show version
 `);
@@ -190,6 +192,13 @@ async function main() {
       const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
       const res = spawnSync(npmCmd, ['audit', '--audit-level=high'], { cwd: targetDir, stdio: 'inherit' });
       process.exit(report.passed && (res.status ?? 0) === 0 ? 0 : 1);
+      break;
+    }
+
+    case 'sbom': {
+      const outPath = parseFlag(restArgs, '--out', path.resolve('sbom.json'));
+      const sbom = generateSBOM(process.cwd(), outPath);
+      console.log(`fuse sbom: generated CycloneDX 1.5 SBOM with ${sbom.components.length} components -> ${outPath}`);
       break;
     }
 

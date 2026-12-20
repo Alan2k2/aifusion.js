@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-18C8D8?style=flat-square" alt="Node >= 20" />
   <img src="https://img.shields.io/badge/ESM-first-2F80ED?style=flat-square" alt="ESM First" />
   <img src="https://img.shields.io/badge/runtime-fuse%20CLI-7957E8?style=flat-square" alt="fuse CLI" />
+  <img src="https://img.shields.io/github/actions/workflow/status/Alan2k2/aifusion.js/ci.yml?style=flat-square&label=CI" alt="CI" />
   <img src="https://img.shields.io/badge/license-MIT-0B1220?style=flat-square" alt="MIT License" />
 </p>
 
@@ -121,6 +122,9 @@ aifusion.js/
 │  └─ observability/     # Structured JSON logger, secret/PII redaction, audit trail, metrics
 ├─ adapters/
 │  ├─ postgres/          # Parameterized SQL, RLS tenant helper, audited unsafeRawSql escape hatch
+│  ├─ mysql/             # Parameterized `?` queries, transactions, safe pagination, audited raw SQL
+│  ├─ mongodb/           # Projection control, NoSQL operator safeguards, bounded aggregations
+│  ├─ firebase/          # Firestore-compatible adapter with emulator detection & 30-item batch guards
 │  └─ chromadb/          # Tenant-namespaced vector retrieval with metadata filters & citations
 ├─ cli/                  # `fuse` & `aifusion` CLI + ESM auto-loader hook
 ├─ create-aifusion-app/  # Project scaffolder (`fuse create my-app`)
@@ -134,7 +138,7 @@ aifusion.js/
 
 ## Key Capabilities
 
-### Route Groups, Guards, Caching & Idempotency
+### Route Groups, Guards, Caching, Idempotency & OpenAPI 3.1 Docs
 
 ```js
 app.enableCors({ origins: ['https://app.example.com'] });
@@ -142,6 +146,7 @@ app.enableAuth({ roles: { admin: ['*'], operator: ['order:create', 'order:read']
 app.enableJobs();
 app.enableRealtime();
 app.enableMetrics('/metrics');
+app.enableDocs({ docsPath: '/docs', specPath: '/openapi.json' }); // Auto OpenAPI 3.1 + Explorer UI
 
 app.group('/api/v1', (r) => {
   r.get('/catalog', app.cache({ ttlMs: 30_000, tag: 'catalog' }), (req, res) => {
@@ -177,6 +182,20 @@ const orders = await ctx.db.orders.with('customer').findMany();
 const page = await ctx.db.orders.paginate({ page: 1, pageSize: 20 });
 ```
 
+### Reliability & Security Primitives
+
+```js
+import { createCircuitBreaker, createSafeFetch, createMigrationRunner } from 'aifusion';
+
+// Circuit breaker for external APIs & AI providers
+const breaker = createCircuitBreaker({ name: 'payments', failureThreshold: 5, resetTimeoutMs: 30_000 });
+const result = await breaker.execute(() => callExternalApi());
+
+// SSRF-protected outbound HTTP client (blocks localhost, private IPs, AWS metadata, DNS rebinding)
+const safeFetch = createSafeFetch({ allowedHosts: ['api.stripe.com'] });
+const res = await safeFetch('https://api.stripe.com/v1/charges');
+```
+
 ### Built-in Health Endpoints
 
 Every server automatically exposes:
@@ -197,6 +216,7 @@ Every server automatically exposes:
 | `fuse create <dir>` | Scaffold a full aifusion.js project |
 | `fuse check [dir]` | Run static security scanner (`eval`, hardcoded keys, lockfile verification) |
 | `fuse audit [dir]` | Run security check + `npm audit` |
+| `fuse sbom [--out sbom.json]` | Generate a CycloneDX 1.5 Software Bill of Materials from `package-lock.json` |
 | `fuse test` | Run tests via Node's built-in test runner |
 
 ---

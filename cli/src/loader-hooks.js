@@ -17,6 +17,9 @@ const PACKAGE_MAP = new Map([
   ['@aifusion/realtime', path.join(repoRoot, 'packages', 'realtime', 'src', 'index.js')],
   ['@aifusion/observability', path.join(repoRoot, 'packages', 'observability', 'src', 'index.js')],
   ['@aifusion/adapter-postgres', path.join(repoRoot, 'adapters', 'postgres', 'src', 'index.js')],
+  ['@aifusion/adapter-mysql', path.join(repoRoot, 'adapters', 'mysql', 'src', 'index.js')],
+  ['@aifusion/adapter-mongodb', path.join(repoRoot, 'adapters', 'mongodb', 'src', 'index.js')],
+  ['@aifusion/adapter-firebase', path.join(repoRoot, 'adapters', 'firebase', 'src', 'index.js')],
   ['@aifusion/adapter-chromadb', path.join(repoRoot, 'adapters', 'chromadb', 'src', 'index.js')]
 ]);
 

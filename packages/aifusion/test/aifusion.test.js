@@ -73,6 +73,7 @@ test('DX features: route groups, caching + invalidation, idempotency, pagination
   app.enableData({ schemas: { products: {} } });
   app.enableJobs();
   app.enableMetrics('/metrics');
+  app.enableDocs({ docsPath: '/docs', specPath: '/openapi.json', title: 'DX Test API' });
 
   let bgCount = 0;
   app.job('audit.ping', async () => {
@@ -175,9 +176,16 @@ test('DX features: route groups, caching + invalidation, idempotency, pagination
     assert.equal(insp.bearer, 'my-jwt-token');
     assert.deepEqual(insp.cookies, { theme: 'dark', lang: 'en' });
 
-    // 5. Metrics endpoint
+    // 5. Metrics & OpenAPI 3.1 Docs endpoints
     const metricsRes = await (await fetch(`${url}/metrics`)).json();
     assert.equal(metricsRes.jobs.completed, 3);
+
+    const spec = await (await fetch(`${url}/openapi.json`)).json();
+    assert.equal(spec.openapi, '3.1.0');
+    assert.ok(spec.paths['/api/v1/products']);
+
+    const docsHtml = await (await fetch(`${url}/docs`)).text();
+    assert.match(docsHtml, /DX Test API/);
   } finally {
     await app.close();
   }
