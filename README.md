@@ -17,6 +17,68 @@
   <img src="https://img.shields.io/badge/license-Apache%202.0-0B1220?style=flat-square" alt="Apache 2.0 License" />
 </p>
 
+<p align="center">
+  <a href="#ai"><strong>AI</strong></a> &nbsp;•&nbsp;
+  <a href="#quick-start">Quick Start</a> &nbsp;•&nbsp;
+  <a href="#monorepo-architecture">Architecture</a> &nbsp;•&nbsp;
+  <a href="#key-capabilities">Capabilities</a> &nbsp;•&nbsp;
+  <a href="#cli-reference-fuse">fuse CLI</a> &nbsp;•&nbsp;
+  <a href="#license--governance">License</a>
+</p>
+
+---
+
+## AI
+
+**aifusion.js** treats AI as a first-class, governed application layer — not raw ad-hoc SDK calls scattered across controllers. Every AI feature is typed, tenant-isolated, observable, budget-capped, and safe by default.
+
+| AI Capability | API / Primitive | What It Gives You |
+| :--- | :--- | :--- |
+| **One-Line AI Endpoints** | `app.aiChat()`, `app.aiStream()`, `app.aiAgent()`, `app.aiRag()` | Mount stateful chatbots, SSE token streaming, autonomous agents, and cited RAG APIs in 1 line |
+| **Autonomous Agents** | `defineAgent({ name, tools, maxSteps, budget })` | Multi-step tool-calling loop with step caps, budget ceilings, replay traces, and human-approval pauses |
+| **Multi-Agent Teams** | `createAgentTeam({ agents })` | Orchestrate specialist agents in sequential pipelines (`runPipeline`) or parallel (`runParallel`) |
+| **Conversation Memory** | `createConversationMemory()` / `req.ai.memory` | Tenant-isolated durable history, sliding-window trimming, PII redaction, and auto-summarization hooks |
+| **Semantic Cache** | `createSemanticCache()` / `req.ai.cache` | Similarity-matched prompt caching per tenant & model that cuts latency and tracks estimated USD saved |
+| **Model Router & Fallbacks** | `createModelRouter({ routes, fallbackOrder })` | Automatic multi-provider failover, task-aware routing (`fast`/`code`/`reasoning`), and per-tenant spend ledger |
+| **Document Chunking & Grounded RAG** | `chunkDocument()`, `req.ai.rag.ingestDocument()`, `req.ai.rag.ask()` | Overlapping chunking, tenant namespaces, prompt-injection filtering, source citations, and `checkGrounding()` hallucination scoring |
+| **AI Safety Guardrails** | `createGuardrails()`, `detectPromptInjection()` | Input/output moderation, jailbreak/injection blocking, PII/secret redaction, and custom policy hooks |
+| **Versioned Prompts & Evals** | `definePrompt()`, `evaluatePrompt()` | Zod-validated prompt templates versioned like code and replayed against fixtures for regression testing |
+| **Sandboxed Tools** | `defineTool({ inputSchema, requiredPermission, requiresApproval })` | RBAC-checked, schema-validated tools with explicit human approval gates for risky actions |
+
+### AI Quick Example — Agents, Streaming, Memory & Grounded RAG
+
+```js
+import aifusion, { defineAgent, defineTool, createAgentTeam, z } from 'aifusion';
+
+const app = aifusion({ name: 'ai-product' });
+app.enableAI();
+
+// 1. Define a permissioned, approval-gated tool
+const issueRefund = defineTool({
+  name: 'billing.refund',
+  inputSchema: z.object({ orderId: z.string() }),
+  requiresApproval: true,
+  execute: async (_ctx, { orderId }) => ({ refunded: true, orderId })
+});
+
+// 2. Define an autonomous multi-step agent
+const supportAgent = defineAgent({
+  name: 'support-agent',
+  role: 'Customer Support Specialist',
+  tools: [issueRefund],
+  maxSteps: 5,
+  budget: { maxTokens: 8192, maxCostUsd: 0.25 }
+});
+
+// 3. Mount production AI endpoints in one line each
+app.aiChat('/api/ai/chat', { model: 'aifusion-mock-1' });     // Stateful memory + semantic cache
+app.aiStream('/api/ai/stream', { model: 'aifusion-mock-1' }); // Real-time SSE token streaming
+app.aiAgent('/api/ai/agent', supportAgent);                   // Autonomous agent + approval flow
+app.aiRag('/api/ai/rag', { collection: 'docs' });             // Cited + grounded RAG
+
+app.listen(3000);
+```
+
 ---
 
 ## Why aifusion.js?

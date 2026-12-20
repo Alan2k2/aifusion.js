@@ -21,9 +21,17 @@ import { createInMemoryAdapter, createMigrationRunner, dataPlugin } from '@aifus
 import { buildOpenApiSpec, renderDocsHtml } from './openapi.js';
 import {
   aiPlugin,
+  checkGrounding,
+  chunkDocument,
   createAIGateway,
+  createAgentTeam,
+  createConversationMemory,
+  createGuardrails,
   createMockProvider,
+  createModelRouter,
   createOpenAICompatibleProvider,
+  createSemanticCache,
+  defineAgent,
   definePrompt,
   defineTool,
   evaluatePrompt
@@ -524,11 +532,137 @@ export function aifusion(options = {}) {
       allowedModels = ['aifusion-mock-1', 'gpt-4o-mini', 'gemini-2.5-flash'],
       defaultBudget,
       vectorAdapter = createChromaAdapter(),
-      tools = []
+      tools = [],
+      memory,
+      semanticCache,
+      guardrails,
+      enableSemanticCache = true
     } = {}) {
       const gateway = createAIGateway({ provider, allowedModels, defaultBudget });
-      kernel.use(aiPlugin({ gateway, vectorAdapter, tools }));
+      kernel.use(
+        aiPlugin({
+          gateway,
+          vectorAdapter,
+          tools,
+          memory,
+          semanticCache,
+          guardrails,
+          enableSemanticCache
+        })
+      );
       return app;
+    },
+
+    /**
+     * One-line stateful chatbot endpoint with durable conversation memory & PII redaction.
+     */
+    aiChat(routePath, { model = 'aifusion-mock-1', system = 'You are a helpful AI assistant.' } = {}) {
+      return app.post(
+        routePath,
+        {
+          schema: {
+            body: z.object({
+              message: z.string().min(1),
+              conversationId: z.string().default('default'),
+              model: z.string().optional()
+            })
+          }
+        },
+        async (req, res) => {
+          const { message, conversationId } = req.body;
+          await req.ai.memory.append(conversationId, { role: 'user', content: message });
+          const history = req.ai.memory.getHistory(conversationId);
+          const reply = await req.ai.chat({
+            model: req.body.model || model,
+            messages: [{ role: 'system', content: system }, ...history]
+          });
+          await req.ai.memory.append(conversationId, { role: 'assistant', content: String(reply.content) });
+          res.json({
+            conversationId,
+            reply: reply.content,
+            cached: reply.cached,
+            historyLength: req.ai.memory.getHistory(conversationId).length,
+            usage: reply.usage
+          });
+        }
+      );
+    },
+
+    /**
+     * One-line SSE token-streaming AI endpoint.
+     */
+    aiStream(routePath, { model = 'aifusion-mock-1', system = 'You are a helpful AI assistant.' } = {}) {
+      return app.post(
+        routePath,
+        {
+          schema: {
+            body: z.object({
+              prompt: z.string().min(1),
+              model: z.string().optional()
+            })
+          }
+        },
+        async (req, res) => {
+          await res.sse(
+            req.ai.streamChat({
+              model: req.body.model || model,
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: req.body.prompt }
+              ]
+            })
+          );
+        }
+      );
+    },
+
+    /**
+     * One-line governed autonomous agent endpoint (supports tool approval flow).
+     */
+    aiAgent(routePath, agent) {
+      return app.post(
+        routePath,
+        {
+          schema: {
+            body: z.object({
+              goal: z.string().min(1),
+              approvedTools: z.array(z.string()).optional()
+            })
+          }
+        },
+        async (req, res) => {
+          const result = await agent.run(req.ctx, req.body.goal, {
+            approvedTools: req.body.approvedTools || []
+          });
+          res.json(result);
+        }
+      );
+    },
+
+    /**
+     * One-line cited + grounded RAG endpoint.
+     */
+    aiRag(routePath, { collection = 'docs', model = 'aifusion-mock-1', topK = 4 } = {}) {
+      return app.post(
+        routePath,
+        {
+          schema: {
+            body: z.object({
+              question: z.string().min(1),
+              topK: z.number().int().min(1).max(20).optional()
+            })
+          }
+        },
+        async (req, res) => {
+          const result = await req.ai.rag.ask({
+            collection,
+            question: req.body.question,
+            model,
+            topK: req.body.topK || topK
+          });
+          res.json(result);
+        }
+      );
     },
 
     enableJobs(jobOptions = {}) {
@@ -643,6 +777,14 @@ export {
   defineTool,
   definePrompt,
   evaluatePrompt,
+  defineAgent,
+  createAgentTeam,
+  createConversationMemory,
+  createSemanticCache,
+  createModelRouter,
+  chunkDocument,
+  checkGrounding,
+  createGuardrails,
   createCircuitBreaker,
   createFeatureFlags,
   createSafeFetch,
