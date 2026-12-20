@@ -1,7 +1,21 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { NotFoundError, createCircuitBreaker, createKernel, service } from '@aifusion/kernel';
-import { createRouter, createSafeFetch, createServer } from '@aifusion/http';
+import {
+  NotFoundError,
+  createCircuitBreaker,
+  createFeatureFlags,
+  createKernel,
+  featureFlagsPlugin,
+  service
+} from '@aifusion/kernel';
+import {
+  createRouter,
+  createSafeFetch,
+  createServer,
+  signWebhookPayload,
+  verifyWebhookSignature
+} from '@aifusion/http';
 import { authPlugin, createPolicyEngine, createSessionManager } from '@aifusion/auth';
 import { createInMemoryAdapter, createMigrationRunner, dataPlugin } from '@aifusion/data';
 import { buildOpenApiSpec, renderDocsHtml } from './openapi.js';
@@ -10,7 +24,9 @@ import {
   createAIGateway,
   createMockProvider,
   createOpenAICompatibleProvider,
-  defineTool
+  definePrompt,
+  defineTool,
+  evaluatePrompt
 } from '@aifusion/ai';
 import { createChromaAdapter } from '@aifusion/adapter-chromadb';
 import { createJobQueue, jobsPlugin } from '@aifusion/jobs';
@@ -158,6 +174,24 @@ function enhanceResponse(rawRes, streamSSE, onCapture = null) {
 
     sse(generator) {
       return streamSSE(generator);
+    },
+
+    /**
+     * Computes a strong SHA-256 ETag for `data`, sets the `ETag` header,
+     * and responds with `304 Not Modified` if `If-None-Match` matches.
+     */
+    etag(data, reqHeaders = {}) {
+      const payload = typeof data === 'string' ? data : JSON.stringify(data);
+      const tag = `"${crypto.createHash('sha256').update(payload).digest('base64url').slice(0, 22)}"`;
+      rawRes.setHeader('ETag', tag);
+      if (reqHeaders['if-none-match'] === tag) {
+        if (!rawRes.writableEnded) {
+          rawRes.writeHead(304);
+          rawRes.end();
+        }
+        return res;
+      }
+      return typeof data === 'string' ? res.send(data) : res.json(data);
     }
   };
 
@@ -214,7 +248,8 @@ export function aifusion(options = {}) {
       tx: ctx.tx,
       ai: ctx.ai,
       jobs: ctx.jobs,
-      realtime: ctx.realtime
+      realtime: ctx.realtime,
+      flags: ctx.flags
     };
   }
 
@@ -455,6 +490,30 @@ export function aifusion(options = {}) {
       return app;
     },
 
+    /**
+     * Enables per-request feature flags (booleans, tenant/role rules, percentage rollouts).
+     */
+    enableFlags(initialFlags = {}) {
+      kernel.use(featureFlagsPlugin(initialFlags));
+      app.flags = kernel.container.resolve('featureFlags');
+      return app;
+    },
+
+    /**
+     * Mounts an HMAC-SHA256 verified webhook endpoint with replay-window protection.
+     */
+    webhook(routePath, { secret, header = 'x-aifusion-signature', toleranceSeconds = 300 }, handler) {
+      return app.post(routePath, async (req, res) => {
+        verifyWebhookSignature({
+          rawBody: req.body,
+          signatureHeader: req.header(header),
+          secret,
+          toleranceSeconds
+        });
+        return handler(req, res);
+      });
+    },
+
     enableData({ adapter = createInMemoryAdapter(), schemas = {}, enforceBudget = false } = {}) {
       kernel.use(dataPlugin({ adapter, schemas, enforceBudget }));
       return app;
@@ -582,8 +641,13 @@ export {
   z,
   service,
   defineTool,
+  definePrompt,
+  evaluatePrompt,
   createCircuitBreaker,
+  createFeatureFlags,
   createSafeFetch,
+  signWebhookPayload,
+  verifyWebhookSignature,
   createMigrationRunner,
   createInMemoryAdapter,
   createChromaAdapter,

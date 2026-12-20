@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/ESM-first-2F80ED?style=flat-square" alt="ESM First" />
   <img src="https://img.shields.io/badge/runtime-fuse%20CLI-7957E8?style=flat-square" alt="fuse CLI" />
   <img src="https://img.shields.io/github/actions/workflow/status/Alan2k2/aifusion.js/ci.yml?style=flat-square&label=CI" alt="CI" />
-  <img src="https://img.shields.io/badge/license-MIT-0B1220?style=flat-square" alt="MIT License" />
+  <img src="https://img.shields.io/badge/license-Apache%202.0-0B1220?style=flat-square" alt="Apache 2.0 License" />
 </p>
 
 ---
@@ -182,18 +182,37 @@ const orders = await ctx.db.orders.with('customer').findMany();
 const page = await ctx.db.orders.paginate({ page: 1, pageSize: 20 });
 ```
 
-### Reliability & Security Primitives
+### Reliability, Feature Flags, Webhooks & Versioned Prompts
 
 ```js
-import { createCircuitBreaker, createSafeFetch, createMigrationRunner } from 'aifusion';
+import {
+  createCircuitBreaker,
+  createSafeFetch,
+  definePrompt,
+  signWebhookPayload
+} from 'aifusion';
 
-// Circuit breaker for external APIs & AI providers
+// Feature flags (booleans, tenant/role rules, percentage rollouts)
+app.enableFlags({
+  newCheckout: { rollout: 50 },
+  aiAssistant: { tenants: ['tenant-a'], roles: ['admin'] }
+});
+
+// HMAC-SHA256 verified webhook endpoint with replay-window protection
+app.webhook('/webhooks/stripe', { secret: process.env.WEBHOOK_SECRET }, (req, res) => {
+  res.json({ received: true, event: req.body });
+});
+
+// Versioned, schema-validated AI prompts
+const summarizePrompt = definePrompt({
+  id: 'docs.summarize',
+  version: '1.0.0',
+  template: 'Summarize {{topic}} in {{sentences}} sentences.'
+});
+
+// Circuit breaker & SSRF-protected outbound HTTP client
 const breaker = createCircuitBreaker({ name: 'payments', failureThreshold: 5, resetTimeoutMs: 30_000 });
-const result = await breaker.execute(() => callExternalApi());
-
-// SSRF-protected outbound HTTP client (blocks localhost, private IPs, AWS metadata, DNS rebinding)
 const safeFetch = createSafeFetch({ allowedHosts: ['api.stripe.com'] });
-const res = await safeFetch('https://api.stripe.com/v1/charges');
 ```
 
 ### Built-in Health Endpoints
@@ -233,6 +252,11 @@ npm run check
 
 ---
 
-## License
+## License & Governance
 
-MIT © [Alan Shaju](https://github.com/Alan2k2)
+- Licensed under the **[Apache License 2.0](./LICENSE)** (with [NOTICE](./NOTICE)) — includes explicit copyright, patent grant, and trademark terms.
+- Security vulnerability reporting: [SECURITY.md](./SECURITY.md)
+- Contributing & RFC guidelines: [CONTRIBUTING.md](./CONTRIBUTING.md)
+- Release history: [CHANGELOG.md](./CHANGELOG.md)
+
+Copyright © 2026 [Alan Shaju](https://github.com/Alan2k2)

@@ -20,3 +20,4 @@ export { createContext } from './context.js';
 export { service } from './service.js';
 export { createKernel } from './kernel.js';
 export { createCircuitBreaker } from './circuit-breaker.js';
+export { createFeatureFlags, featureFlagsPlugin } from './feature-flags.js';

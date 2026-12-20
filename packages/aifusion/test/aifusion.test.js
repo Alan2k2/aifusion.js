@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import aifusion, { z } from '../src/index.js';
+import aifusion, { signWebhookPayload, z } from '../src/index.js';
 
 test('Express-style aifusion() supports app.get/post/use, res.status().json(), res.send(), data, and AI', async () => {
   const app = aifusion({
@@ -74,6 +74,16 @@ test('DX features: route groups, caching + invalidation, idempotency, pagination
   app.enableJobs();
   app.enableMetrics('/metrics');
   app.enableDocs({ docsPath: '/docs', specPath: '/openapi.json', title: 'DX Test API' });
+  app.enableFlags({ betaFeature: { tenants: ['tenant-a'] } });
+
+  const whSecret = 'whsec_aifusion_integration_test';
+  app.webhook('/webhooks/test', { secret: whSecret }, (req, res) => {
+    res.json({ verified: true, event: req.body.event });
+  });
+
+  app.get('/etag-demo', (req, res) => {
+    res.etag({ version: 1, flag: req.flags.isEnabled('betaFeature') }, req.headers);
+  });
 
   let bgCount = 0;
   app.job('audit.ping', async () => {
@@ -186,6 +196,38 @@ test('DX features: route groups, caching + invalidation, idempotency, pagination
 
     const docsHtml = await (await fetch(`${url}/docs`)).text();
     assert.match(docsHtml, /DX Test API/);
+
+    // 6. ETag 304 Not Modified + Feature Flags
+    const e1 = await fetch(`${url}/etag-demo`, { headers: { 'x-tenant-id': 'tenant-a' } });
+    assert.equal(e1.status, 200);
+    const etag = e1.headers.get('etag');
+    assert.ok(etag);
+    assert.deepEqual(await e1.json(), { version: 1, flag: true });
+
+    const e2 = await fetch(`${url}/etag-demo`, {
+      headers: { 'x-tenant-id': 'tenant-a', 'if-none-match': etag }
+    });
+    assert.equal(e2.status, 304);
+
+    // 7. Signed Webhook endpoint
+    const signed = signWebhookPayload({ event: 'invoice.paid' }, whSecret);
+    const whOk = await fetch(`${url}/webhooks/test`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-aifusion-signature': signed.signature
+      },
+      body: signed.rawBody
+    });
+    assert.equal(whOk.status, 200);
+    assert.deepEqual(await whOk.json(), { verified: true, event: 'invoice.paid' });
+
+    const whBad = await fetch(`${url}/webhooks/test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aifusion-signature': 't=1,v1=invalid' },
+      body: signed.rawBody
+    });
+    assert.equal(whBad.status, 403);
   } finally {
     await app.close();
   }

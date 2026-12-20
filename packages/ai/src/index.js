@@ -1,8 +1,17 @@
 import { ValidationError } from '@aifusion/kernel';
 import { createAIGateway, createMockProvider, createOpenAICompatibleProvider, detectPromptInjection } from './gateway.js';
 import { defineTool } from './tools.js';
+import { definePrompt, evaluatePrompt } from './prompts.js';
 
-export { createAIGateway, createMockProvider, createOpenAICompatibleProvider, detectPromptInjection, defineTool };
+export {
+  createAIGateway,
+  createMockProvider,
+  createOpenAICompatibleProvider,
+  detectPromptInjection,
+  defineTool,
+  definePrompt,
+  evaluatePrompt
+};
 
 /**
  * Kernel plugin that wires ctx.ai.chat, ctx.ai.runTool, and ctx.ai.rag into request context.

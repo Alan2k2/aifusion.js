@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to **aifusion.js** are documented in this file.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-20
+
+### Added
+- **Core Kernel & Observability**: `@aifusion/kernel` (lifecycle, DI, Zod config guards, errors, immutable context, `service()`, circuit breaker, feature flags) and `@aifusion/observability` (structured JSON logging with secret/PII redaction, audit trail, metrics).
+- **HTTP & Security**: `@aifusion/http` (typed router, CSP nonces, CSRF origin checks, rate limits, body limits, timeouts, SSE, SSRF-safe `createSafeFetch`, HMAC webhook verification).
+- **Auth**: `@aifusion/auth` (RBAC/ABAC policy engine, tenant scope, rotating HMAC-SHA256 sessions, MFA hooks).
+- **Data & Adapters**: `@aifusion/data` (N+1 batched eager loading, DataLoader cache, query budgets, pagination, upsert, transactions, lock-protected migrations) plus PostgreSQL, MySQL, MongoDB, Firebase, and ChromaDB adapters.
+- **Governed AI**: `@aifusion/ai` (model allowlists, budgets, PII redaction, approval-gated tools, cited RAG with prompt-injection filtering, versioned prompts & fixture evaluation).
+- **Jobs, Realtime & UI**: `@aifusion/jobs` (queues, retries, dead-letter queue, schedules), `@aifusion/realtime` (SSE channels & presence), and `@aifusion/ui` (dev server with live reload + asset-hashing production builder).
+- **Unified API & CLI**: Express-style `aifusion()` entry point with OpenAPI 3.1 `/docs`, caching, idempotency, CORS, static serving, and the independent `fuse` CLI (`fuse server.js`, `fuse watch`, `fuse run`, `fuse run build`, `fuse sbom`, `fuse check`, `fuse init`, `fuse create`).
+- **Governance**: Apache License 2.0, `NOTICE`, `SECURITY.md`, `CONTRIBUTING.md`, and GitHub Actions CI.
