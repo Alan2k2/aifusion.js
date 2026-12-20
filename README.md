@@ -221,6 +221,10 @@ aifusion.js/
 │  ├─ cache/             # v2: Smart LRU cache with TTL, tag invalidation, SWR & stampede locks
 │  ├─ storage/           # v2: Secure file/object storage with AES-256-GCM at rest & signed URLs
 │  ├─ mailer/            # v2: XSS-safe templated transactional email & dev preview outbox
+│  ├─ search/            # v2: Full-text search engine (weighted fields, fuzzy matching, facets, highlights)
+│  ├─ i18n/              # v2: Localization with pluralization, Accept-Language negotiation & Intl formatters
+│  ├─ billing/           # v2: SaaS plan entitlements & metered usage quotas (`app.requirePlan`, `app.meter`)
+│  ├─ testing/           # v2: Fluent in-process test client (`createTestClient`) & security smoke fuzzer
 │  └─ observability/     # Structured JSON logger, secret/PII redaction, hash-chained audit, metrics
 ├─ adapters/
 │  ├─ postgres/          # Parameterized SQL, RLS tenant helper, audited unsafeRawSql escape hatch

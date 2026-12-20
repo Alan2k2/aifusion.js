@@ -62,6 +62,10 @@ import { createEventBus, createOutbox, eventsPlugin } from '@aifusion/events';
 import { cachePlugin, createSmartCache } from '@aifusion/cache';
 import { createStorage, storagePlugin } from '@aifusion/storage';
 import { createMailer, defineEmailTemplate, mailerPlugin } from '@aifusion/mailer';
+import { createSearchEngine, searchPlugin } from '@aifusion/search';
+import { createI18n, i18nPlugin } from '@aifusion/i18n';
+import { billingPlugin, createBillingEngine } from '@aifusion/billing';
+import { createTestClient, runSecuritySmokeSuite } from '@aifusion/testing';
 import { z } from 'zod';
 
 const STATIC_MIME = {
@@ -296,6 +300,11 @@ export function aifusion(options = {}) {
       cache: ctx.cache,
       storage: ctx.storage,
       mailer: ctx.mailer,
+      search: ctx.search,
+      t: ctx.t,
+      i18n: ctx.i18n,
+      locale: ctx.locale,
+      billing: ctx.billing,
       e2ee: reqData.e2ee || { encrypted: false }
     };
   }
@@ -857,6 +866,47 @@ export function aifusion(options = {}) {
     },
 
     /**
+     * Full-text search engine with fuzzy matching, facets, and highlighting (`req.search`).
+     */
+    enableSearch() {
+      kernel.use(searchPlugin());
+      app.search = kernel.container.resolve('search.engine');
+      return app;
+    },
+
+    /**
+     * Internationalization with Accept-Language negotiation (`req.t`, `req.i18n`).
+     */
+    enableI18n(i18nOpts = {}) {
+      kernel.use(i18nPlugin(i18nOpts));
+      app.i18n = kernel.container.resolve('i18n');
+      return app;
+    },
+
+    /**
+     * SaaS plan entitlements & metered usage quotas (`req.billing`, `app.requirePlan`, `app.meter`).
+     */
+    enableBilling(billingOpts = {}) {
+      kernel.use(billingPlugin(billingOpts));
+      app.billing = kernel.container.resolve('billing.engine');
+      return app;
+    },
+
+    requirePlan(feature) {
+      return async (req, _res, next) => {
+        req.billing?.requireEntitlement(feature);
+        return next();
+      };
+    },
+
+    meter(metric, amount = 1) {
+      return async (req, _res, next) => {
+        req.billing?.recordUsage(metric, amount);
+        return next();
+      };
+    },
+
+    /**
      * v2.0: One-line Auto-CRUD REST Resource Generator!
      * Generates GET (paginated), GET /:id, POST (Zod validated), PATCH /:id, DELETE /:id
      * with optional RBAC guards and automatic event emission.
@@ -1117,6 +1167,11 @@ export {
   createStorage,
   createMailer,
   defineEmailTemplate,
+  createSearchEngine,
+  createI18n,
+  createBillingEngine,
+  createTestClient,
+  runSecuritySmokeSuite,
   // @aifusion/crypto End-to-End Encryption & Security Primitives
   generateKeyPair,
   deriveSharedKey,

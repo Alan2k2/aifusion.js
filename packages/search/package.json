@@ -1,0 +1,11 @@
+{
+  "name": "@aifusion/search",
+  "version": "2.1.0",
+  "description": "Zero-dependency full-text search engine with weighted fields, fuzzy typo matching, facets, tenant isolation, and highlighting",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "license": "Apache-2.0"
+}

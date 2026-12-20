@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [2.0.0] - 2026-12-20
 
 ### Added
+- **`@aifusion/search`**: Zero-dependency full-text search engine with weighted fields, Levenshtein fuzzy typo matching, tenant isolation, facet counts, and safe `<mark>` highlighting (`app.enableSearch()`).
+- **`@aifusion/i18n`**: Localization engine with nested dot keys, pluralization, `Accept-Language` negotiation, and `Intl` currency/date formatters (`app.enableI18n()`, `req.t()`).
+- **`@aifusion/billing`**: SaaS plan entitlements & metered usage quotas (`app.enableBilling()`, `app.requirePlan()`, `app.meter()`).
+- **`@aifusion/testing`**: Fluent in-process test client (`createTestClient`) and automated security smoke fuzzer (`runSecuritySmokeSuite`).
 - **`@aifusion/events`**: Typed async Event Bus with wildcard patterns (`order.*`, `*`), Zod validation, and Transactional Outbox (`stage()` / `flush()`).
 - **`@aifusion/cache`**: Smart LRU cache with TTL, tag invalidation, Stale-While-Revalidate (`getOrSet`), and single-flight stampede protection.
 - **`@aifusion/storage`**: Secure object/file storage with extension allowlists, size limits, SHA-256 checksums, optional AES-256-GCM encryption at rest, and HMAC-SHA256 pre-signed download tokens.

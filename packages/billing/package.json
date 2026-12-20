@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/billing",
+  "version": "2.1.0",
+  "description": "SaaS usage metering, plan quotas, and feature entitlements engine for aifusion.js v2",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "Apache-2.0"
+}

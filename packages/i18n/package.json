@@ -1,0 +1,11 @@
+{
+  "name": "@aifusion/i18n",
+  "version": "2.1.0",
+  "description": "Internationalization & localization engine with nested keys, pluralization, Accept-Language negotiation, and Intl formatters",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "license": "Apache-2.0"
+}
