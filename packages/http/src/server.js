@@ -96,7 +96,8 @@ export function createServer(kernel, router, options = {}) {
     rateLimit = { windowMs: 60_000, max: 120 },
     allowedOrigins = [],
     resolveUser = null,
-    trustProxy = false
+    trustProxy = false,
+    onRawBody = null
   } = options;
 
   const limiter = createRateLimiter(rateLimit);
@@ -177,10 +178,19 @@ export function createServer(kernel, router, options = {}) {
       });
 
       // Parse & validate input
-      const rawBody =
+      let rawBody =
         req.method === 'GET' || req.method === 'HEAD'
           ? undefined
           : await readBody(req, route.maxBodyBytes ?? maxBodyBytes);
+
+      let e2eeMeta = null;
+      if (typeof onRawBody === 'function') {
+        const transformed = await onRawBody({ req, res, pathname, body: rawBody });
+        if (transformed) {
+          rawBody = transformed.body;
+          e2eeMeta = transformed.e2ee || null;
+        }
+      }
 
       const rawQuery = Object.fromEntries(url.searchParams.entries());
       let validatedParams = params;
@@ -200,6 +210,7 @@ export function createServer(kernel, router, options = {}) {
         query: validatedQuery,
         body: validatedBody,
         headers: req.headers,
+        e2ee: e2eeMeta,
         streamSSE: (gen) => streamSSE(res, gen)
       };
 

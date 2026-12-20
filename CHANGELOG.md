@@ -6,6 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [0.1.0] - 2026-12-20
 
 ### Added
+- **End-to-End Encryption & Security (`@aifusion/crypto`)**: X25519 ECDH + HKDF-SHA256 + AES-256-GCM E2EE transport (`app.enableE2EE()`, `createE2EEFetch()`), field-level encryption with key rotation, Ed25519 signatures, scrypt password hashing, SHA-256 hash-chained tamper-evident audit logs, Threat Shield (SQLi/XSS/path traversal blocking), SHA-256 API key manager, Saga Workflows (`defineWorkflow`), and live `/_aifusion` dashboard.
 - **Core Kernel & Observability**: `@aifusion/kernel` (lifecycle, DI, Zod config guards, errors, immutable context, `service()`, circuit breaker, feature flags) and `@aifusion/observability` (structured JSON logging with secret/PII redaction, audit trail, metrics).
 - **HTTP & Security**: `@aifusion/http` (typed router, CSP nonces, CSRF origin checks, rate limits, body limits, timeouts, SSE, SSRF-safe `createSafeFetch`, HMAC webhook verification).
 - **Auth**: `@aifusion/auth` (RBAC/ABAC policy engine, tenant scope, rotating HMAC-SHA256 sessions, MFA hooks).

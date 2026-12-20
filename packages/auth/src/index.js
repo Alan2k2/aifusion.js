@@ -1,5 +1,6 @@
 export { createPolicyEngine } from './policy.js';
 export { createSessionManager } from './session.js';
+export { createApiKeyManager } from './api-keys.js';
 
 /**
  * Kernel plugin that wires RBAC/ABAC policy engine and session manager into request context.

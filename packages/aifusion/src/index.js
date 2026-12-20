@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AuthorizationError,
   NotFoundError,
   createCircuitBreaker,
   createFeatureFlags,
   createKernel,
+  defineWorkflow,
   featureFlagsPlugin,
   service
 } from '@aifusion/kernel';
@@ -13,10 +15,26 @@ import {
   createRouter,
   createSafeFetch,
   createServer,
+  createThreatShield,
   signWebhookPayload,
   verifyWebhookSignature
 } from '@aifusion/http';
-import { authPlugin, createPolicyEngine, createSessionManager } from '@aifusion/auth';
+import { authPlugin, createApiKeyManager, createPolicyEngine, createSessionManager } from '@aifusion/auth';
+import {
+  createE2EEFetch,
+  createFieldEncryptor,
+  decryptAES256GCM,
+  deriveSharedKey,
+  encryptAES256GCM,
+  generateKeyPair,
+  generateSigningKeyPair,
+  hashPassword,
+  openE2EE,
+  sealE2EE,
+  signEd25519,
+  verifyEd25519,
+  verifyPassword
+} from '@aifusion/crypto';
 import { createInMemoryAdapter, createMigrationRunner, dataPlugin } from '@aifusion/data';
 import { buildOpenApiSpec, renderDocsHtml } from './openapi.js';
 import {
@@ -83,7 +101,7 @@ function joinPath(prefix, subPath) {
 /**
  * Enhances Node's ServerResponse with Express-style chainable helpers.
  */
-function enhanceResponse(rawRes, streamSSE, onCapture = null) {
+function enhanceResponse(rawRes, streamSSE, onCapture = null, e2eeSeal = null) {
   let statusCode = 200;
 
   const res = {
@@ -123,6 +141,15 @@ function enhanceResponse(rawRes, streamSSE, onCapture = null) {
     json(data) {
       if (rawRes.writableEnded) return res;
       onCapture?.({ status: statusCode, contentType: 'application/json; charset=utf-8', body: data });
+      if (typeof e2eeSeal === 'function') {
+        const sealed = e2eeSeal(data);
+        rawRes.writeHead(statusCode, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'X-Aifusion-E2EE': 'v1'
+        });
+        rawRes.end(JSON.stringify(sealed));
+        return res;
+      }
       rawRes.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
       rawRes.end(JSON.stringify(data));
       return res;
@@ -222,6 +249,8 @@ export function aifusion(options = {}) {
   const responseCache = new Map(); // cacheKey -> { expiresAt, tag, status, contentType, body }
   const idempotencyStore = new Map(); // key -> { expiresAt, status, contentType, body }
   let serverInstance = null;
+  let e2eeConfig = null;
+  let apiKeyManager = null;
 
   function buildExpressReq(ctx, reqData) {
     const cookies = parseCookies(reqData.headers.cookie);
@@ -257,7 +286,8 @@ export function aifusion(options = {}) {
       ai: ctx.ai,
       jobs: ctx.jobs,
       realtime: ctx.realtime,
-      flags: ctx.flags
+      flags: ctx.flags,
+      e2ee: reqData.e2ee || { encrypted: false }
     };
   }
 
@@ -277,9 +307,16 @@ export function aifusion(options = {}) {
     router.add(method, routePath, routeOptions, async (ctx, reqData) => {
       let captured = null;
       const req = buildExpressReq(ctx, reqData);
+      const e2eeSeal =
+        reqData.e2ee?.encrypted && reqData.e2ee?.clientPublicKey
+          ? (data) =>
+              sealE2EE(data, reqData.e2ee.clientPublicKey, {
+                aad: reqData.e2ee.aad
+              }).envelope
+          : null;
       const res = enhanceResponse(reqData.res, reqData.streamSSE, (snap) => {
         captured = snap;
-      });
+      }, e2eeSeal);
       req._getCapturedResponse = () => captured;
 
       let index = -1;
@@ -495,6 +532,86 @@ export function aifusion(options = {}) {
       kernel.use(authPlugin({ policy, sessions }));
       app.sessions = sessions;
       app.policy = policy;
+      return app;
+    },
+
+    /**
+     * Enables End-to-End Encryption (X25519 ECDH + HKDF-SHA256 + AES-256-GCM)
+     * across HTTP requests & responses and exposes `GET /.well-known/aifusion-e2ee`.
+     */
+    enableE2EE({ required = false, keyPair = generateKeyPair() } = {}) {
+      e2eeConfig = { required, keyPair };
+      app.e2ee = {
+        keyId: keyPair.keyId,
+        publicKey: keyPair.publicKey,
+        required
+      };
+
+      app.get('/.well-known/aifusion-e2ee', (_req, res) => {
+        res.json({
+          e2ee: 'v1',
+          algorithm: 'X25519+HKDF-SHA256+AES-256-GCM',
+          keyId: keyPair.keyId,
+          publicKey: keyPair.publicKey,
+          required
+        });
+      });
+
+      return app;
+    },
+
+    /**
+     * Enables real-time request Threat Shield (blocks SQLi, XSS, path traversal).
+     */
+    enableThreatShield(shieldOpts = {}) {
+      const inspect = createThreatShield(shieldOpts);
+      app.use((req, _res, next) => {
+        inspect(req);
+        return next();
+      });
+      return app;
+    },
+
+    /**
+     * Enables SHA-256 hashed API Key authentication via `X-API-Key` header.
+     */
+    enableApiKeys(keyOpts = {}) {
+      apiKeyManager = createApiKeyManager(keyOpts);
+      app.apiKeys = apiKeyManager;
+      return app;
+    },
+
+    /**
+     * Mounts a multi-step durable workflow endpoint with automatic saga rollback.
+     */
+    workflow(routePath, wf) {
+      return app.post(routePath, async (req, res) => {
+        const result = await wf.run(req.ctx, req.body || {});
+        const code = result.status === 'completed' ? 200 : 422;
+        res.status(code).json(result);
+      });
+    },
+
+    /**
+     * Mounts a live security, E2EE, audit-chain, and observability dashboard.
+     */
+    enableDashboard(dashboardPath = '/_aifusion') {
+      app.get(dashboardPath, (_req, res) => {
+        res.json({
+          framework: 'aifusion.js',
+          app: kernel.name,
+          state: kernel.state,
+          bootDurationMs: kernel.bootDurationMs,
+          e2ee: e2eeConfig
+            ? { enabled: true, required: e2eeConfig.required, keyId: e2eeConfig.keyPair.keyId }
+            : { enabled: false },
+          auditChain: kernel.audit.verifyChain(),
+          routes: app.printRoutes(),
+          metrics: kernel.metrics.snapshot(),
+          jobs: app.jobs ? app.jobs.stats() : null,
+          realtimeChannels: app.realtime ? app.realtime.channelCount() : 0
+        });
+      });
       return app;
     },
 
@@ -750,8 +867,51 @@ export function aifusion(options = {}) {
         timeoutMs: options.timeoutMs,
         rateLimit: options.rateLimit,
         allowedOrigins: options.allowedOrigins,
-        resolveUser: options.resolveUser,
-        trustProxy: options.trustProxy
+        trustProxy: options.trustProxy,
+        resolveUser:
+          options.resolveUser ||
+          (apiKeyManager
+            ? async (req, k) => {
+                const rawApiKey = req.headers['x-api-key'];
+                if (rawApiKey) {
+                  const verified = apiKeyManager.verify(rawApiKey);
+                  if (verified) return verified;
+                }
+                if (k.container.has('auth.sessions')) {
+                  const sessions = k.container.resolve('auth.sessions');
+                  const tok = sessions.parseCookieHeader(req.headers.cookie);
+                  return sessions.verify(tok)?.user || null;
+                }
+                return null;
+              }
+            : null),
+        onRawBody: e2eeConfig
+          ? async ({ req, pathname, body }) => {
+              const isE2EE = req.headers['x-aifusion-e2ee'] === 'v1' || body?.e2ee === 'v1';
+              if (isE2EE && body && typeof body === 'object') {
+                const decrypted = openE2EE(body, e2eeConfig.keyPair.privateKey, { aad: pathname });
+                return {
+                  body: decrypted,
+                  e2ee: {
+                    encrypted: true,
+                    clientPublicKey: body.epk,
+                    aad: pathname
+                  }
+                };
+              }
+              if (
+                e2eeConfig.required &&
+                req.method !== 'GET' &&
+                req.method !== 'HEAD' &&
+                pathname !== '/.well-known/aifusion-e2ee'
+              ) {
+                throw new AuthorizationError('End-to-End Encryption (X-Aifusion-E2EE: v1) is required.', {
+                  code: 'E2EE_REQUIRED'
+                });
+              }
+              return { body, e2ee: { encrypted: false } };
+            }
+          : null
       });
 
       const info = await serverInstance.listen(port, host);
@@ -774,6 +934,7 @@ export default aifusion;
 export {
   z,
   service,
+  defineWorkflow,
   defineTool,
   definePrompt,
   evaluatePrompt,
@@ -788,6 +949,8 @@ export {
   createCircuitBreaker,
   createFeatureFlags,
   createSafeFetch,
+  createThreatShield,
+  createApiKeyManager,
   signWebhookPayload,
   verifyWebhookSignature,
   createMigrationRunner,
@@ -796,5 +959,19 @@ export {
   createMockProvider,
   createOpenAICompatibleProvider,
   createJobQueue,
-  createChannelHub
+  createChannelHub,
+  // @aifusion/crypto End-to-End Encryption & Security Primitives
+  generateKeyPair,
+  deriveSharedKey,
+  encryptAES256GCM,
+  decryptAES256GCM,
+  sealE2EE,
+  openE2EE,
+  createE2EEFetch,
+  createFieldEncryptor,
+  hashPassword,
+  verifyPassword,
+  generateSigningKeyPair,
+  signEd25519,
+  verifyEd25519
 };

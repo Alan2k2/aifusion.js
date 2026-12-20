@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/crypto",
+  "version": "0.1.0",
+  "description": "End-to-End Encryption (X25519 ECDH + HKDF-SHA256 + AES-256-GCM), field-level encryption with key rotation, Ed25519 signatures, and scrypt password hashing",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "Apache-2.0"
+}

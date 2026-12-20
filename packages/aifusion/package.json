@@ -11,6 +11,7 @@
     "@aifusion/adapter-chromadb": "0.1.0",
     "@aifusion/ai": "0.1.0",
     "@aifusion/auth": "0.1.0",
+    "@aifusion/crypto": "0.1.0",
     "@aifusion/data": "0.1.0",
     "@aifusion/http": "0.1.0",
     "@aifusion/jobs": "0.1.0",
@@ -19,5 +20,5 @@
     "@aifusion/realtime": "0.1.0",
     "zod": "^3.24.2"
   },
-  "license": "MIT"
+  "license": "Apache-2.0"
 }

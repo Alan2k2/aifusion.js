@@ -19,9 +19,9 @@
 
 <p align="center">
   <a href="#ai"><strong>AI</strong></a> &nbsp;•&nbsp;
+  <a href="#end-to-end-encryption--security"><strong>E2EE &amp; Security</strong></a> &nbsp;•&nbsp;
   <a href="#quick-start">Quick Start</a> &nbsp;•&nbsp;
   <a href="#monorepo-architecture">Architecture</a> &nbsp;•&nbsp;
-  <a href="#key-capabilities">Capabilities</a> &nbsp;•&nbsp;
   <a href="#cli-reference-fuse">fuse CLI</a> &nbsp;•&nbsp;
   <a href="#license--governance">License</a>
 </p>
@@ -78,6 +78,40 @@ app.aiRag('/api/ai/rag', { collection: 'docs' });             // Cited + grounde
 
 app.listen(3000);
 ```
+
+---
+
+## End-to-End Encryption & Security
+
+Applications built with **aifusion.js** can enforce **true End-to-End Encryption (E2EE)** across HTTP payloads and database fields using Node's native `node:crypto` (**X25519 ECDH + HKDF-SHA256 + AES-256-GCM**) with zero external crypto dependencies:
+
+```js
+import aifusion, { createE2EEFetch, createFieldEncryptor, hashPassword, defineWorkflow } from 'aifusion';
+
+const app = aifusion({ name: 'secure-vault' });
+
+app.enableE2EE({ required: true });   // Exposes /.well-known/aifusion-e2ee & encrypts all JSON payloads
+app.enableThreatShield();             // Blocks SQLi, XSS, and path traversal in real time
+app.enableApiKeys();                  // Zero-plaintext SHA-256 API keys via X-API-Key
+app.enableDashboard('/_aifusion');    // Live health, E2EE status, and audit hash-chain verifier
+
+app.post('/api/vault', (req, res) => {
+  // req.body was transparently decrypted from the client's X25519 + AES-256-GCM envelope
+  // res.json(...) is automatically sealed back to the client's ephemeral public key!
+  res.json({ stored: true, secretLength: req.body.secret.length, encrypted: req.e2ee.encrypted });
+});
+
+await app.listen(3000);
+
+// Client side — 1-line End-to-End Encrypted request
+const e2eeFetch = createE2EEFetch({ serverUrl: 'http://127.0.0.1:3000' });
+const reply = await e2eeFetch('/api/vault', { body: { secret: 'nuclear-launch-codes' } });
+```
+
+- **Field-Level DB Encryption with Key Rotation**: `createFieldEncryptor()` encrypts sensitive fields at rest (`enc:v1:<keyId>:...`) and supports seamless `rotateKey()`.
+- **Tamper-Evident Audit Chain**: Every audit event is SHA-256 hash-chained (`prevHash` -> `hash`) and verifiable via `kernel.audit.verifyChain()`.
+- **Ed25519 Signatures & scrypt Passwords**: `signEd25519()`, `verifyEd25519()`, `hashPassword()`, `verifyPassword()`.
+- **Durable Saga Workflows**: `defineWorkflow(name, steps)` with per-step retries and automatic reverse `compensate()` rollback on failure.
 
 ---
 
@@ -177,7 +211,8 @@ aifusion.js/
 │  ├─ http/              # Secure router, validation, CSP nonces, CSRF, rate limits, SSE, health checks
 │  ├─ ui/                # Frontend dev server (live reload) & asset-hashing production builder
 │  ├─ data/              # Repositories, batched eager loading (.with), DataLoader cache, pagination, tx
-│  ├─ auth/              # RBAC/ABAC policy engine, tenant scope, rotating HMAC sessions, MFA hooks
+│  ├─ auth/              # RBAC/ABAC policy engine, tenant scope, rotating sessions, SHA-256 API keys
+│  ├─ crypto/            # X25519 + AES-256-GCM E2EE, field encryption + key rotation, Ed25519, scrypt
 │  ├─ ai/                # Governed model gateway, allowlists, budgets, sandboxed tools, cited RAG
 │  ├─ jobs/              # Job queues with bounded concurrency, retries, dead-letter queue, schedules
 │  ├─ realtime/          # Zero-dependency SSE pub/sub channels & presence tracking

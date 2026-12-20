@@ -10,6 +10,7 @@ const PACKAGE_MAP = new Map([
   ['@aifusion/kernel', path.join(repoRoot, 'packages', 'kernel', 'src', 'index.js')],
   ['@aifusion/http', path.join(repoRoot, 'packages', 'http', 'src', 'index.js')],
   ['@aifusion/auth', path.join(repoRoot, 'packages', 'auth', 'src', 'index.js')],
+  ['@aifusion/crypto', path.join(repoRoot, 'packages', 'crypto', 'src', 'index.js')],
   ['@aifusion/data', path.join(repoRoot, 'packages', 'data', 'src', 'index.js')],
   ['@aifusion/ai', path.join(repoRoot, 'packages', 'ai', 'src', 'index.js')],
   ['@aifusion/ui', path.join(repoRoot, 'packages', 'ui', 'src', 'index.js')],
