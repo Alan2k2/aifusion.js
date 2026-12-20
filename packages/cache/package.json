@@ -1,0 +1,11 @@
+{
+  "name": "@aifusion/cache",
+  "version": "2.0.0",
+  "description": "Smart LRU cache with TTL, tag invalidation, Stale-While-Revalidate (SWR), and stampede locks for aifusion.js v2",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "license": "Apache-2.0"
+}

@@ -8,6 +8,6 @@
     "dev": "node --watch index.js"
   },
   "dependencies": {
-    "aifusion": "0.1.0"
+    "aifusion": "2.0.0"
   }
 }

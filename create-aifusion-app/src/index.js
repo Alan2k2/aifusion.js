@@ -18,7 +18,7 @@ export function scaffoldApp(targetDir, options = {}) {
       test: 'node --test ./test/**/*.test.js'
     },
     dependencies: {
-      aifusion: '^0.1.0'
+      aifusion: '^2.0.0'
     }
   };
 

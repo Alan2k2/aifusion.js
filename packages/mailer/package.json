@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/mailer",
+  "version": "2.0.0",
+  "description": "XSS-safe templated transactional email & notification engine with dev preview outbox for aifusion.js v2",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "Apache-2.0"
+}

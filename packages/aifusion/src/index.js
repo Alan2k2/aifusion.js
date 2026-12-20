@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   AuthorizationError,
   NotFoundError,
@@ -57,6 +58,10 @@ import {
 import { createChromaAdapter } from '@aifusion/adapter-chromadb';
 import { createJobQueue, jobsPlugin } from '@aifusion/jobs';
 import { createChannelHub, realtimePlugin } from '@aifusion/realtime';
+import { createEventBus, createOutbox, eventsPlugin } from '@aifusion/events';
+import { cachePlugin, createSmartCache } from '@aifusion/cache';
+import { createStorage, storagePlugin } from '@aifusion/storage';
+import { createMailer, defineEmailTemplate, mailerPlugin } from '@aifusion/mailer';
 import { z } from 'zod';
 
 const STATIC_MIME = {
@@ -287,6 +292,10 @@ export function aifusion(options = {}) {
       jobs: ctx.jobs,
       realtime: ctx.realtime,
       flags: ctx.flags,
+      events: ctx.events,
+      cache: ctx.cache,
+      storage: ctx.storage,
+      mailer: ctx.mailer,
       e2ee: reqData.e2ee || { encrypted: false }
     };
   }
@@ -806,6 +815,147 @@ export function aifusion(options = {}) {
     },
 
     /**
+     * v2.0: Typed Event Bus + Transactional Outbox (`req.events.emit`, `req.events.stage`).
+     */
+    enableEvents(eventOpts = {}) {
+      kernel.use(eventsPlugin(eventOpts));
+      app.events = kernel.container.resolve('events.bus');
+      app.outbox = kernel.container.resolve('events.outbox');
+      return app;
+    },
+
+    on(eventPattern, handler) {
+      if (!app.events) app.enableEvents();
+      return app.events.on(eventPattern, handler);
+    },
+
+    /**
+     * v2.0: Smart LRU Cache with SWR & Tag Invalidation (`req.cache.getOrSet`).
+     */
+    enableSmartCache(cacheOpts = {}) {
+      kernel.use(cachePlugin(cacheOpts));
+      app.smartCache = kernel.container.resolve('cache.smart');
+      return app;
+    },
+
+    /**
+     * v2.0: Secure Object/File Storage with E2EE at rest & pre-signed download tokens (`req.storage`).
+     */
+    enableStorage(storageOpts = {}) {
+      kernel.use(storagePlugin(storageOpts));
+      app.storage = kernel.container.resolve('storage.engine');
+      return app;
+    },
+
+    /**
+     * v2.0: XSS-safe Templated Mailer with dev preview outbox (`req.mailer.send`).
+     */
+    enableMailer(mailerOpts = {}) {
+      kernel.use(mailerPlugin(mailerOpts));
+      app.mailer = kernel.container.resolve('mailer.client');
+      return app;
+    },
+
+    /**
+     * v2.0: One-line Auto-CRUD REST Resource Generator!
+     * Generates GET (paginated), GET /:id, POST (Zod validated), PATCH /:id, DELETE /:id
+     * with optional RBAC guards and automatic event emission.
+     */
+    resource(basePath, { table, schema = null, guardPrefix = null, emitEvents = true } = {}) {
+      const cleanBase = basePath.replace(/\/+$/, '');
+      const repoName = table || cleanBase.split('/').filter(Boolean).pop();
+
+      const maybeGuard = (action) => (guardPrefix ? [app.guard(`${guardPrefix}:${action}`)] : []);
+
+      // GET list (paginated)
+      app.get(cleanBase, ...maybeGuard('read'), async (req, res) => {
+        const repo = req.db[repoName];
+        const page = await repo.paginate({
+          page: Number(req.query.page) || 1,
+          pageSize: Number(req.query.pageSize) || 20
+        });
+        res.json(page);
+      });
+
+      // GET by id
+      app.get(`${cleanBase}/:id`, ...maybeGuard('read'), async (req, res) => {
+        const record = await req.db[repoName].requireById(req.params.id);
+        res.json(record);
+      });
+
+      // POST create
+      const postOpts = schema ? { schema: { body: schema } } : {};
+      app.post(cleanBase, postOpts, ...maybeGuard('create'), async (req, res) => {
+        const created = await req.db[repoName].create(req.body);
+        if (emitEvents && req.events) {
+          await req.events.emit(`${repoName}.created`, created);
+        }
+        res.created(created);
+      });
+
+      // PATCH update
+      app.patch(`${cleanBase}/:id`, ...maybeGuard('update'), async (req, res) => {
+        const updated = await req.db[repoName].update(req.params.id, req.body);
+        if (emitEvents && req.events) {
+          await req.events.emit(`${repoName}.updated`, updated);
+        }
+        res.json(updated);
+      });
+
+      // DELETE remove
+      app.delete(`${cleanBase}/:id`, ...maybeGuard('delete'), async (req, res) => {
+        await req.db[repoName].delete(req.params.id);
+        if (emitEvents && req.events) {
+          await req.events.emit(`${repoName}.deleted`, { id: req.params.id });
+        }
+        res.noContent();
+      });
+
+      return app;
+    },
+
+    /**
+     * v2.0: File-based Auto-Route Loader!
+     * Scans a directory (`routes/users.js`, `routes/posts/[id].js`) and mounts
+     * exported GET, POST, PUT, PATCH, DELETE handlers automatically.
+     */
+    async loadRoutes(routesDir, { prefix = '' } = {}) {
+      const absRoot = path.resolve(routesDir);
+      if (!fs.existsSync(absRoot)) return [];
+
+      const mounted = [];
+      const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
+      async function walk(dir) {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            await walk(full);
+          } else if (entry.isFile() && /\.(mjs|js)$/.test(entry.name)) {
+            const rel = path.relative(absRoot, full).split(path.sep).join('/');
+            const withoutExt = rel.replace(/\.(mjs|js)$/, '');
+            const routeSegments = withoutExt
+              .split('/')
+              .filter((seg, idx, arr) => !(seg === 'index' && idx === arr.length - 1))
+              .map((seg) => seg.replace(/^\[([a-zA-Z0-9_]+)\]$/, ':$1'));
+            const routePath = joinPath(prefix, `/${routeSegments.join('/')}`);
+
+            const mod = await import(pathToFileURL(full).href);
+            for (const method of HTTP_METHODS) {
+              if (typeof mod[method] === 'function') {
+                registerRoute(method, routePath, [mod[method]]);
+                mounted.push({ method, path: routePath, file: rel });
+              }
+            }
+          }
+        }
+      }
+
+      await walk(absRoot);
+      return mounted;
+    },
+
+    /**
      * Mounts an SSE real-time pub/sub channel endpoint in one line.
      */
     channel(routePath, channelNameOrFn = 'default') {
@@ -960,6 +1110,13 @@ export {
   createOpenAICompatibleProvider,
   createJobQueue,
   createChannelHub,
+  // v2.0 Modules
+  createEventBus,
+  createOutbox,
+  createSmartCache,
+  createStorage,
+  createMailer,
+  defineEmailTemplate,
   // @aifusion/crypto End-to-End Encryption & Security Primitives
   generateKeyPair,
   deriveSharedKey,

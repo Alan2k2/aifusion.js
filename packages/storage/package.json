@@ -1,0 +1,15 @@
+{
+  "name": "@aifusion/storage",
+  "version": "2.0.0",
+  "description": "Secure object & file storage with MIME/extension allowlists, SHA-256 integrity, optional AES-256-GCM encryption at rest, and HMAC pre-signed download URLs",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/crypto": "0.1.0",
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "Apache-2.0"
+}

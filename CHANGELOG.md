@@ -3,6 +3,18 @@
 All notable changes to **aifusion.js** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-20
+
+### Added
+- **`@aifusion/events`**: Typed async Event Bus with wildcard patterns (`order.*`, `*`), Zod validation, and Transactional Outbox (`stage()` / `flush()`).
+- **`@aifusion/cache`**: Smart LRU cache with TTL, tag invalidation, Stale-While-Revalidate (`getOrSet`), and single-flight stampede protection.
+- **`@aifusion/storage`**: Secure object/file storage with extension allowlists, size limits, SHA-256 checksums, optional AES-256-GCM encryption at rest, and HMAC-SHA256 pre-signed download tokens.
+- **`@aifusion/mailer`**: XSS-safe HTML/text email template engine (`defineEmailTemplate`) and transactional mailer with built-in dev preview outbox.
+- **v2.0 DX Helpers in `aifusion`**:
+  - `app.resource('/api/tasks', { table, schema, guardPrefix })` — 1-line paginated REST CRUD generator with automatic event emission.
+  - `app.loadRoutes('./routes', { prefix })` — file-based auto-route loader (`[id].js` → `/:id`).
+  - `app.enableEvents()`, `app.on()`, `app.enableSmartCache()`, `app.enableStorage()`, `app.enableMailer()`.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

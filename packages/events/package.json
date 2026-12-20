@@ -1,0 +1,14 @@
+{
+  "name": "@aifusion/events",
+  "version": "2.0.0",
+  "description": "Typed Event Bus with wildcard listeners and Transactional Outbox pattern for aifusion.js v2",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@aifusion/kernel": "0.1.0"
+  },
+  "license": "Apache-2.0"
+}

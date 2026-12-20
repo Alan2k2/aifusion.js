@@ -1,6 +1,6 @@
 {
   "name": "aifusion.js",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "description": "A secure, lightweight full-stack JavaScript framework for modern applications and AI products.",
   "type": "module",

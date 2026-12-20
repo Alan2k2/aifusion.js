@@ -2,14 +2,15 @@
   <img src="./aifusion-js-logo.svg" alt="aifusion.js logo" width="320" />
 </p>
 
-<h1 align="center">aifusion.js</h1>
+<h1 align="center">aifusion.js v2.0</h1>
 
 <p align="center">
   <strong>Build secure. Fuse intelligence.</strong><br />
-  A secure, lightweight full-stack JavaScript framework and independent CLI runtime (<code>fuse</code>) for modern web applications, APIs, real-time services, and governed AI products.
+  A secure, End-to-End Encrypted full-stack JavaScript framework and independent CLI runtime (<code>fuse</code>) for modern web applications, APIs, real-time services, and governed AI products.
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/version-2.0.0-18C8D8?style=flat-square" alt="Version 2.0.0" />
   <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-18C8D8?style=flat-square" alt="Node >= 20" />
   <img src="https://img.shields.io/badge/ESM-first-2F80ED?style=flat-square" alt="ESM First" />
   <img src="https://img.shields.io/badge/runtime-fuse%20CLI-7957E8?style=flat-square" alt="fuse CLI" />
@@ -216,7 +217,11 @@ aifusion.js/
 │  ├─ ai/                # Governed model gateway, allowlists, budgets, sandboxed tools, cited RAG
 │  ├─ jobs/              # Job queues with bounded concurrency, retries, dead-letter queue, schedules
 │  ├─ realtime/          # Zero-dependency SSE pub/sub channels & presence tracking
-│  └─ observability/     # Structured JSON logger, secret/PII redaction, audit trail, metrics
+│  ├─ events/            # v2: Typed Event Bus (wildcards) + Transactional Outbox pattern
+│  ├─ cache/             # v2: Smart LRU cache with TTL, tag invalidation, SWR & stampede locks
+│  ├─ storage/           # v2: Secure file/object storage with AES-256-GCM at rest & signed URLs
+│  ├─ mailer/            # v2: XSS-safe templated transactional email & dev preview outbox
+│  └─ observability/     # Structured JSON logger, secret/PII redaction, hash-chained audit, metrics
 ├─ adapters/
 │  ├─ postgres/          # Parameterized SQL, RLS tenant helper, audited unsafeRawSql escape hatch
 │  ├─ mysql/             # Parameterized `?` queries, transactions, safe pagination, audited raw SQL
@@ -234,6 +239,28 @@ aifusion.js/
 ---
 
 ## Key Capabilities
+
+### v2.0 One-Line Auto-CRUD Resource & File-Based Routing
+
+```js
+app.enableData({ schemas: { tasks: {} } });
+app.enableEvents();
+app.enableSmartCache();
+app.enableStorage({ encrypt: true });
+app.enableMailer();
+
+// Auto-generates GET (paginated), GET /:id, POST (Zod validated), PATCH /:id, DELETE /:id
+app.resource('/api/tasks', {
+  table: 'tasks',
+  schema: z.object({ title: z.string().min(1), done: z.boolean().default(false) })
+});
+
+// Listen to auto-emitted resource events with wildcards
+app.on('tasks.*', (evt) => console.log('Event:', evt.name, evt.payload));
+
+// Auto-load file-based routes (`routes/users.js`, `routes/posts/[id].js`)
+await app.loadRoutes('./routes', { prefix: '/api' });
+```
 
 ### Route Groups, Guards, Caching, Idempotency & OpenAPI 3.1 Docs
 

@@ -20,7 +20,7 @@ function parseFlag(args, flagName, fallback) {
 }
 
 function printHelp() {
-  console.log(`aifusion.js (fuse) v0.1.0 — Build secure. Fuse intelligence.
+  console.log(`aifusion.js (fuse) v2.0.0 — Build secure. Fuse intelligence.
 
 Usage:
   fuse <file.js> [args...]   Run a backend JS file directly (like "node server.js")
@@ -52,7 +52,7 @@ async function main() {
   }
 
   if (firstArg === '--version' || firstArg === '-v') {
-    console.log('aifusion.js (fuse) v0.1.0');
+    console.log('aifusion.js (fuse) v2.0.0');
     process.exit(0);
   }
 

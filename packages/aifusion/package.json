@@ -1,7 +1,7 @@
 {
   "name": "aifusion",
-  "version": "0.1.0",
-  "description": "Express-style unified entry point for aifusion.js — secure full-stack JS & AI framework",
+  "version": "2.0.0",
+  "description": "aifusion.js v2 — Express-style unified full-stack JavaScript, E2EE security & AI framework",
   "type": "module",
   "main": "./src/index.js",
   "exports": {
@@ -11,13 +11,17 @@
     "@aifusion/adapter-chromadb": "0.1.0",
     "@aifusion/ai": "0.1.0",
     "@aifusion/auth": "0.1.0",
+    "@aifusion/cache": "2.0.0",
     "@aifusion/crypto": "0.1.0",
     "@aifusion/data": "0.1.0",
+    "@aifusion/events": "2.0.0",
     "@aifusion/http": "0.1.0",
     "@aifusion/jobs": "0.1.0",
     "@aifusion/kernel": "0.1.0",
+    "@aifusion/mailer": "2.0.0",
     "@aifusion/observability": "0.1.0",
     "@aifusion/realtime": "0.1.0",
+    "@aifusion/storage": "2.0.0",
     "zod": "^3.24.2"
   },
   "license": "Apache-2.0"
